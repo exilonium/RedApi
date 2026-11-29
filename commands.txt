@@ -18,10 +18,15 @@ curl http://localhost:8080/r/python/comments/abc123
 curl "http://localhost:8080/r/python/comments/abc123?sort=top"       # sort: confidence/top/new/controversial/old/qa
 curl http://localhost:8080/comments/abc123                            # short form, no subreddit needed
 
-# User profile
+# User details only
 curl http://localhost:8080/user/spez/about
 
-# User listings — sort is overview/submitted/comments/upvoted/gilded
+# Combined User profile + listings — sort defaults to overview. Options: overview/submitted/comments/upvoted/gilded
+curl http://localhost:8080/user/spez
+curl "http://localhost:8080/user/spez?sort=submitted&limit=10"
+curl "http://localhost:8080/user/spez?sort=comments&limit=50&after=t1_xyz789"
+
+# User listings only — sort is overview/submitted/comments/upvoted/gilded
 curl http://localhost:8080/user/spez/overview
 curl http://localhost:8080/user/spez/submitted
 curl http://localhost:8080/user/spez/comments

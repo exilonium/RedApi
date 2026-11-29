@@ -14,6 +14,7 @@ Then e.g.:
     curl "http://localhost:8080/search?q=rust&subreddit=programming"
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 from typing import Optional
 
@@ -90,6 +91,31 @@ async def post_with_comments_short(post_id: str, sort: str = "confidence"):
 @app.get("/user/{username}/about")
 async def user_about(username: str):
     return await _fetch(f"/user/{username}/about")
+
+
+@app.get("/user/{username}")
+async def user_profile(
+    username: str,
+    sort: str = "overview",
+    limit: int = Query(25, ge=1, le=100),
+    after: Optional[str] = None,
+):
+    if sort not in {"overview", "submitted", "comments", "upvoted", "gilded"}:
+        raise HTTPException(400, "unsupported sort for user listing")
+    params = {"limit": limit}
+    if after:
+        params["after"] = after
+    try:
+        user_data, listing_data = await asyncio.gather(
+            _fetch(f"/user/{username}/about"),
+            _fetch(f"/user/{username}/{sort}", params),
+        )
+    except HTTPException as exc:
+        raise exc
+    return {
+        "user": user_data,
+        "listing": listing_data,
+    }
 
 
 @app.get("/user/{username}/{sort}")

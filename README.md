@@ -9,31 +9,32 @@ hitting Reddit's official rate-limited public API directly.
 
 Per Redlib's own README and the maintainer's public write-up:
 
-1. **OAuth "installed_client" token spoofing** - Reddit's official Android app
-   supports anonymous/logged-out browsing via the
-   `https://oauth.reddit.com/grants/installed_client` grant. It needs no
-   username/password, just a public Android `client_id` + a random
-   `device_id`. Using this grant makes Reddit treat your traffic like the real
-   app, which gets a much higher rate limit than a generic script hitting
-   `reddit.com/.json` cold.
-2. **Token refresh every ~24h**, matching the real app's cadence, instead of
-   re-authenticating per request.
-3. **Header mimicking** - Android-shaped `User-Agent` on every call.
+1. **Safari TLS fingerprinting (`curl_cffi`)** - Reddit's CDN blocks standard
+   HTTP clients (`httpx`, `curl`, Chrome/Firefox/OkHttp fingerprints) with
+   HTTP 403 (`"Blocked by network security"`). Using Safari TLS impersonation
+   and rerolling profiles on 403 bypasses the fingerprint block.
+2. **OAuth `loid` + `GenericWebAuth` fallback** - `POST /auth/v2/oauth/access-token/loid`
+   with Android device headers (`x-reddit-loid`, `x-reddit-session`) obtains
+   an anonymous bearer token; if that fails, `www.reddit.com`'s JS challenge
+   is solved for a `token_v2` cookie.
+3. **GraphQL (`gql-fed.reddit.com` over HTTP/1.1)** - Reddit blocks anonymous
+   JSON on comments, user profiles/listings, and search with 403 even with a
+   valid token, so those routes query Reddit's persisted GraphQL API over
+   HTTP/1.1 and shape the response into Reddit's JSON API format.
 4. **Fallbacks** when something breaks: retry with backoff on 429/5xx,
-   force-refresh the token on 401/403, rotate to another client_id if one's
-   blocked, and if OAuth itself is unreachable, drop down to the public
-   unauthenticated `*.json` endpoints on `www.reddit.com` then
-   `old.reddit.com`.
+   force-refresh the token on 401/403, rotate client_id / Safari profile,
+   fall back to `oauth.reddit.com` / `www.reddit.com` / `old.reddit.com`
+   `*.json`, and serve stale cache as a last resort.
 
 This project implements that same chain in Python:
 
 ```
-reddit_client.py
- ├── _fetch_token()        # installed_client OAuth grant
- ├── _get_token()           # cache + refresh + client_id rotation
- ├── _request_oauth()       # oauth.reddit.com, retries once on 401/403
- ├── _request_public_json() # unauthenticated *.json fallback
- └── get()                  # walks FALLBACK_TIERS, retries, stale-cache last resort
+reddit_client.py + gql.py
+ ├── _fetch_loid_token()    # /auth/v2/oauth/access-token/loid
+ ├── _fetch_web_token()     # www.reddit.com JS challenge -> token_v2 fallback
+ ├── gql_query() / fetch_gql() # gql-fed.reddit.com (HTTP/1.1) for comments/user/search
+ ├── _request_oauth()       # oauth.reddit.com with Safari TLS impersonation
+ └── get()                  # GQL-first where needed, FALLBACK_TIERS, stale cache
 ```
 
 It's an **approximation**, not a port of Redlib's Rust source - the request
@@ -55,7 +56,8 @@ uvicorn main:app --reload --port 8080
 | `GET /r/{subreddit}/about` | subreddit info |
 | `GET /r/{subreddit}/comments/{post_id}` | post + comment tree |
 | `GET /comments/{post_id}` | same, short form |
-| `GET /user/{username}/about` | user profile |
+| `GET /user/{username}/about` | user details only |
+| `GET /user/{username}` | combined user details + listing (defaults to overview) |
 | `GET /user/{username}/{sort}` | overview/submitted/comments/upvoted/gilded |
 | `GET /search?q=...&subreddit=...` | search, optionally scoped to a sub |
 | `GET /best` | r/popular-style front page |
@@ -64,6 +66,8 @@ uvicorn main:app --reload --port 8080
 ```bash
 curl http://localhost:8080/r/python/hot
 curl http://localhost:8080/r/python/comments/abc123
+curl http://localhost:8080/user/spez
+curl "http://localhost:8080/user/spez?sort=submitted&limit=10"
 curl "http://localhost:8080/search?q=rust&subreddit=programming"
 curl "http://localhost:8080/raw/r/python/top?t=week"
 ```
@@ -86,7 +90,8 @@ curl "http://localhost:8080/raw/r/python/top?t=week"
 
 ## Files
 
-- `config.py` - client_id pool, UA pools, fallback tier order, timing constants
+- `config.py` - client_id pool, Safari impersonations, Android device/UA pools, timing constants
 - `cache.py` - tiny TTL cache (fresh + stale reads)
-- `reddit_client.py` - the actual client + fallback chain
+- `gql.py` - GraphQL persisted-query fallback (`gql-fed.reddit.com`)
+- `reddit_client.py` - `curl_cffi` Safari client, `loid`/`token_v2` OAuth, fallback chain
 - `main.py` - FastAPI routes
