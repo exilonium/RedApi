@@ -22,6 +22,7 @@ uvicorn main:app --reload --port 8080
 - **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
 - **Environment variables (optional):**
   - `REDDIT_COOKIE` (or `REDLIB_REDDIT_COOKIE`): Logged-in `reddit_session=...` cookie string (or bare `reddit_session` value). Only used as a last-resort fallback if anonymous tiers fail (for example, if Reddit blocks a datacenter IP).
+    - **How to get it:** Log into `reddit.com` in a browser (use a throwaway account, and don't click Log out afterwards), open DevTools → **Application** / **Storage** → **Cookies** → `https://www.reddit.com`, and copy the `reddit_session` value.
 
 ## Endpoints
 
