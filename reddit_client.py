@@ -217,6 +217,16 @@ class RedditClient:
         headers = {"User-Agent": random.choice(config.DESKTOP_USER_AGENTS)}
         return await self._session().get(f"{tier['base']}{path}", params=params, headers=headers, allow_redirects=False)
 
+    async def _request_cookied_json(self, path: str, params: dict) -> Any:
+        cookie = config.REDDIT_COOKIE
+        if "=" not in cookie:
+            cookie = f"reddit_session={cookie}"
+        headers = {
+            "User-Agent": random.choice(config.DESKTOP_USER_AGENTS),
+            "Cookie": cookie,
+        }
+        return await self._session().get(f"https://www.reddit.com{path}", params=params, headers=headers, allow_redirects=False)
+
     async def get(self, path: str, params: Optional[dict] = None) -> Any:
         """Fetch a Reddit JSON resource by path, e.g. '/r/python/hot',
         using GQL where anonymous JSON is blocked and Safari-impersonated JSON tiers."""
@@ -284,6 +294,17 @@ class RedditClient:
                     continue
 
                 raise RedditAPIError(f"{tier['name']} returned {resp.status_code}", status_code=resp.status_code)
+
+        if config.REDDIT_COOKIE:
+            try:
+                resp = await self._request_cookied_json(path, params)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    self._cache.set(cache_key, data)
+                    return data
+                last_status, last_detail = resp.status_code, f"cookied-json returned {resp.status_code}"
+            except Exception as exc:
+                last_detail = f"cookied-json error: {exc}"
 
         stale = self._cache.get_stale(cache_key, config.CACHE_STALE_MAX_SECONDS)
         if stale is not None:

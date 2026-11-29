@@ -26,7 +26,12 @@ IMPORTANT — read before deploying:
     that's on you to review for your use case.
 """
 
+import os
 import random
+
+# Optional logged-in session cookie fallback (e.g. "reddit_session=...")
+# Checked in order: REDDIT_COOKIE, then REDLIB_REDDIT_COOKIE.
+REDDIT_COOKIE = (os.environ.get("REDDIT_COOKIE") or os.environ.get("REDLIB_REDDIT_COOKIE") or "").strip()
 
 # --- OAuth "installed client" identities ------------------------------------
 # device_id is regenerated once per process (random UUID4) -- matches what the
